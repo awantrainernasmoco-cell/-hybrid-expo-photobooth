@@ -43,6 +43,14 @@ header small{font-size:11px;letter-spacing:.14em;font-weight:700;color:#d7f0ff}h
  .panel-title{margin-bottom:8px}
 }
 @media(max-width:420px){.side-buttons button,.side-buttons .file-label{font-size:12px;padding:9px}}
+/* Popup hanya tampil setelah konfirmasi sukses dari Google Drive. */
+.confirm-backdrop[hidden]{display:none!important}
+.confirm-backdrop{position:fixed;inset:0;z-index:2000;display:grid;place-items:center;background:rgba(0,16,46,.76);padding:20px}
+.confirm-dialog{width:min(440px,100%);padding:30px 25px;border-radius:22px;text-align:center;background:linear-gradient(155deg,#fff,#e6f5ff);border:3px solid #5acaff;box-shadow:0 25px 70px #00152c9c;color:#06346e}
+.confirm-icon{display:grid;place-items:center;margin:0 auto 15px;width:74px;height:74px;border-radius:50%;font-size:45px;font-weight:bold;background:#0c9a55;color:#fff}
+.confirm-dialog h2{font-size:23px;line-height:1.25;margin:0 0 11px}
+.confirm-dialog p{font-size:14px;line-height:1.55;margin:0 0 20px}
+.confirm-dialog button{width:100%}
 </style>
 </head>
 <body>
@@ -75,12 +83,13 @@ header small{font-size:11px;letter-spacing:.14em;font-weight:700;color:#d7f0ff}h
     <button class="blue" id="retryBtn" disabled>Ulangi</button>
     <button class="gold" id="saveBtn" disabled>Simpan Foto</button>
    </div>
-   <p class="panel-note">Setelah mengambil foto, klik <strong>Simpan Foto</strong> untuk mengunduh dan mengirim salinan ke Google Drive panitia.</p>
+   <p class="panel-note">Setelah <strong>Ambil Foto</strong>, foto otomatis dikirim ke Google Drive. Klik <strong>Simpan Foto</strong> hanya untuk mengunduh salinan ke perangkat.</p>
   </section>
  </div>
  <div id="status" role="status">Menunggu frame siap...</div>
- <footer>Dengan menekan <strong>Simpan Foto</strong>, Anda menyetujui pengiriman salinan foto ke Google Drive panitia Toyota Hybrid Expo untuk dokumentasi internal. Foto juga diunduh ke perangkat Anda. Mohon hanya memotret orang yang telah menyetujui dokumentasi.</footer>
+ <footer>Dengan menekan <strong>Ambil Foto</strong> / <strong>Buat Foto dengan Frame</strong>, Anda menyetujui pengiriman otomatis foto ke Google Drive panitia Toyota Hybrid Expo untuk dokumentasi internal. Tombol <strong>Simpan Foto</strong> mengunduh salinan ke perangkat. Mohon hanya memotret orang yang telah menyetujui dokumentasi.</footer>
  <canvas id="canvas" hidden></canvas>
+ <div id="confirmBackdrop" class="confirm-backdrop" hidden><section class="confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="confirm-icon">✓</div><h2 id="confirmTitle">Foto berhasil disimpan di Google Drive!</h2><p id="confirmDetails">Foto sudah masuk ke folder dokumentasi Toyota Hybrid Expo.</p><button id="closeConfirmBtn" class="gold" type="button">OK, Terima Kasih</button></section></div>
 </main>
 <script>
 (()=>{
@@ -92,13 +101,15 @@ const el=id=>document.getElementById(id);
 const video=el('video'),photo=el('photo'),frame=el('frame'),result=el('result'),canvas=el('canvas');
 const cameraBtn=el('cameraBtn'),flipBtn=el('flipBtn'),captureBtn=el('captureBtn'),retryBtn=el('retryBtn'),saveBtn=el('saveBtn');
 const placeholder=el('placeholder'),loader=el('loader'),status=el('status'),upload=el('upload'),stage=el('stage'),fitMode=el('fitMode');
+const confirmBackdrop=el('confirmBackdrop'),closeConfirmBtn=el('closeConfirmBtn'),confirmDetails=el('confirmDetails');
 let stream=null,facing='user',mode='idle',frameReady=false,photoUrl='',resultUrl='',mirrored=false,uploading=false;
+let latestBlob=null,latestUploadId='',uploadVerified=false,uploadProblem=false;
 const setStatus=t=>{status.textContent=t};
 function applyFit(){const contain=fitMode.value==='contain';video.style.objectFit=contain?'contain':'cover';photo.style.objectFit=contain?'contain':'cover';}
 fitMode.addEventListener('change',()=>{applyFit();if(mode==='result'){clearResult();mode=photoUrl?'picked':'idle';show(mode);controls();setStatus('Komposisi diubah. Silakan buat foto ulang.');}});
-function controls(){flipBtn.disabled=mode!=='camera';captureBtn.disabled=!frameReady||!(mode==='camera'||mode==='picked');captureBtn.textContent=mode==='picked'?'Buat Foto dengan Frame':'Ambil Foto';retryBtn.disabled=mode==='idle';saveBtn.disabled=mode!=='result'||!resultUrl||uploading;}
+function controls(){cameraBtn.disabled=uploading;flipBtn.disabled=uploading||mode!=='camera';upload.disabled=uploading;captureBtn.disabled=uploading||!frameReady||!(mode==='camera'||mode==='picked');captureBtn.textContent=mode==='picked'?'Buat Foto dengan Frame':'Ambil Foto';retryBtn.disabled=uploading||mode==='idle';saveBtn.disabled=mode!=='result'||!resultUrl||uploading;saveBtn.textContent='Download & Simpan ke Drive';}
 function stopCamera(){if(stream){stream.getTracks().forEach(t=>t.stop());stream=null;}video.pause();video.srcObject=null;}
-function clearResult(){if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl='';}result.removeAttribute('src');result.style.display='none';}
+function clearResult(){if(resultUrl){URL.revokeObjectURL(resultUrl);resultUrl='';}result.removeAttribute('src');result.style.display='none';latestBlob=null;latestUploadId='';uploadVerified=false;uploadProblem=false;}
 function show(which){placeholder.style.display=which==='idle'?'grid':'none';video.style.display=which==='camera'?'block':'none';photo.style.display=which==='picked'?'block':'none';result.style.display=which==='result'?'block':'none';}
 function paintPhoto(ctx,img,w,h,flip=false){
  const sw=img.videoWidth||img.naturalWidth,sh=img.videoHeight||img.naturalHeight;
@@ -143,39 +154,98 @@ captureBtn.onclick=()=>{
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,W,H);
   if(mode==='camera')paintPhoto(ctx,video,W,H,false);else if(mode==='picked')paintPhoto(ctx,photo,W,H,false);else return;
   ctx.drawImage(frame,0,0,W,H);
-  canvas.toBlob(blob=>{if(!blob){setStatus('Gagal membuat PNG. Coba ulang.');return;}clearResult();resultUrl=URL.createObjectURL(blob);result.src=resultUrl;mode='result';stopCamera();show('result');controls();setStatus('Foto berhasil dibuat! Klik Simpan Foto untuk mengunduh PNG.');},'image/png');
+  canvas.toBlob(blob=>{if(!blob){setStatus('Gagal membuat PNG. Coba ulang.');return;}clearResult();latestBlob=blob;latestUploadId=crypto.randomUUID();resultUrl=URL.createObjectURL(blob);result.src=resultUrl;mode='result';stopCamera();show('result');controls();setStatus('Foto siap. Klik Simpan Foto untuk mengunduh dan mengirim salinan ke Google Drive.');},'image/png');
  }catch(err){setStatus('Gagal memproses foto: '+err.message);}
 };
 retryBtn.onclick=()=>{clearResult();if(photoUrl){mode='picked';applyFit();show('picked');controls();setStatus('Klik Buat Foto dengan Frame, atau pilih foto baru.');}else{mode='idle';show('idle');controls();setStatus('Klik Buka Kamera untuk mengambil foto lagi.');}};
-async function sendToDrive(blob){
- // Browser tidak boleh membaca respons Google Apps Script lintas domain.
- // mode:no-cors dapat mengirim POST, tetapi tidak memberikan tanda bukti upload.
+// Pengiriman no-cors tidak bisa membaca respons sukses/gagal. Karena itu
+// status harus dicek kembali melalui endpoint JSONP Google Apps Script.
+async function sendToDrive(blob, uploadId){
  const encoded = await new Promise((resolve,reject)=>{
   const reader=new FileReader();
   reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-  reader.onerror=()=>reject(new Error('Gagal membaca PNG'));
+  reader.onerror=()=>reject(new Error('Gagal membaca gambar PNG'));
   reader.readAsDataURL(blob);
  });
  const params=new URLSearchParams();
  params.set('image',encoded);
+ params.set('uploadId',uploadId);
  await fetch(UPLOAD_WEBAPP_URL,{method:'POST',mode:'no-cors',body:params,redirect:'follow'});
 }
+function checkStatusViaJsonp(uploadId){
+ return new Promise((resolve,reject)=>{
+  const callback='hexStatus_'+Math.random().toString(36).slice(2);
+  const script=document.createElement('script');
+  let finished=false;
+  const cleanup=()=>{delete window[callback];script.remove();clearTimeout(timer);};
+  const settle=(fn,value)=>{if(finished)return;finished=true;cleanup();fn(value);};
+  const timer=setTimeout(()=>settle(reject,new Error('Konfirmasi server tidak merespons')),10000);
+  window[callback]=data=>settle(resolve,data);
+  script.onerror=()=>settle(reject,new Error('Gagal membaca konfirmasi server'));
+  const u=new URL(UPLOAD_WEBAPP_URL);
+  u.searchParams.set('action','uploadStatus');
+  u.searchParams.set('uploadId',uploadId);
+  u.searchParams.set('callback',callback);
+  u.searchParams.set('_',String(Date.now()));
+  script.src=u.toString();
+  document.head.appendChild(script);
+ });
+}
+const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+async function waitForDriveConfirmation(uploadId){
+ // ~65 detik maksimum (termasuk keterlambatan Apps Script). Tidak membuat klaim palsu.
+ const deadline=Date.now()+65000;
+ let lastError=null;
+ while(Date.now()<deadline){
+  let data=null;
+  try{data=await checkStatusViaJsonp(uploadId);}catch(err){lastError=err;}
+  if(data && data.status==='success')return data;
+  if(data && data.status==='error')throw new Error(data.message||'Server gagal menyimpan foto');
+  await pause(2000);
+ }
+ throw new Error('Penyimpanan belum terkonfirmasi. Periksa Google Drive sebelum mencoba kembali.');
+}
+function showSuccessPopup(name){
+ confirmDetails.textContent='Foto berhasil masuk ke folder dokumentasi Hybrid Expo.'+(name?' Nama file: '+name:'');
+ confirmBackdrop.hidden=false;
+ closeConfirmBtn.focus();
+}
+closeConfirmBtn.onclick=()=>{confirmBackdrop.hidden=true;};
+async function autoUploadToDrive(){
+ if(uploading||!latestBlob||!latestUploadId)return;
+ if(!UPLOAD_WEBAPP_URL||UPLOAD_WEBAPP_URL.includes('ISI_URL_')){
+  setStatus('URL Google Apps Script belum dikonfigurasi.');uploadProblem=true;controls();return;
+ }
+ uploading=true;uploadProblem=false;controls();
+ try{
+  if(latestBlob.size>6*1024*1024)throw new Error('Ukuran foto melebihi batas 6 MB');
+  setStatus('Mengirim foto otomatis ke Google Drive...');
+  try{await sendToDrive(latestBlob,latestUploadId);}catch(err){console.warn('Perlu konfirmasi dari server:',err);}
+  // Bahkan bila fetch no-cors mengalami masalah respons, tetap cek status server.
+  setStatus('Menunggu konfirmasi penyimpanan dari Google Drive...');
+  const saved=await waitForDriveConfirmation(latestUploadId);
+  uploadVerified=true;
+  setStatus('BERHASIL: Foto tersimpan otomatis di Google Drive.'+(saved.name?' ('+saved.name+')':''));
+  showSuccessPopup(saved.name);
+ }catch(err){
+  uploadProblem=true;
+  setStatus('BELUM TERSIMPAN / BELUM TERKONFIRMASI: '+err.message+' Periksa folder Drive. Anda dapat klik Kirim Ulang / Unduh.');
+ }finally{uploading=false;controls();}
+}
 saveBtn.onclick=async()=>{
- if(!resultUrl||uploading)return;
- // Langsung mulai unduh dalam event klik agar browser seluler tidak memblokirnya.
+ if(!resultUrl||uploading||!latestBlob)return;
  const a=document.createElement('a');a.href=resultUrl;a.download='Hybrid-Expo-Nasmoco-'+Date.now()+'.png';
  document.body.appendChild(a);a.click();a.remove();
- if(UPLOAD_WEBAPP_URL.startsWith('ISI_URL_')){
-  setStatus('Foto diunduh. Pengiriman otomatis ke Drive belum aktif: isi URL Web App pada index.html.');return;
+ if(!UPLOAD_WEBAPP_URL||UPLOAD_WEBAPP_URL.includes('ISI_URL_')){
+  setStatus('Foto berhasil diunduh. URL Google Apps Script belum dikonfigurasi.');return;
  }
- uploading=true;controls();setStatus('Foto diunduh. Sedang mengirim salinan ke dokumentasi panitia...');
+ uploading=true;controls();setStatus('Foto diunduh. Sedang mengirim salinan ke Google Drive...');
  try{
-  const blob=await (await fetch(resultUrl)).blob();
-  if(blob.size>6*1024*1024)throw new Error('Ukuran foto lebih dari 6 MB');
-  await sendToDrive(blob);
-  setStatus('Foto diunduh. Permintaan pengiriman ke Google Drive telah dikirim; cek folder panitia untuk memastikan foto masuk.');
+  if(latestBlob.size>6*1024*1024)throw new Error('Ukuran foto melebihi 6 MB');
+  await sendToDrive(latestBlob,latestUploadId);
+  setStatus('Foto diunduh dan permintaan upload dikirim. Silakan cek folder Google Drive untuk memastikan foto masuk.');
  }catch(err){
-  setStatus('Foto tetap diunduh, tetapi pengiriman ke Drive gagal: '+err.message+'. Coba klik Simpan Foto lagi saat koneksi stabil.');
+  setStatus('Foto diunduh, tetapi pengiriman ke Google Drive bermasalah: '+err.message+'. Coba klik Simpan Foto kembali.');
  }finally{uploading=false;controls();}
 };
 frame.onload=()=>{frameReady=true;stage.style.aspectRatio=frame.naturalWidth+' / '+frame.naturalHeight;loader.style.display='none';applyFit();controls();setStatus('Frame landscape siap ('+frame.naturalWidth+' × '+frame.naturalHeight+'). Klik Buka Kamera.');};
