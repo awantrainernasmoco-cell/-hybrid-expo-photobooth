@@ -12,7 +12,7 @@ main{max-width:1160px;margin:0 auto;padding:18px 14px 44px}header{text-align:cen
 header small{font-size:11px;letter-spacing:.14em;font-weight:700;color:#d7f0ff}h1{font-size:clamp(25px,6.8vw,37px);letter-spacing:-.035em;margin:8px 0 3px}h1 span{color:var(--yellow)}header p{font-size:13px;color:#dbefff;margin:7px 0 0}
 .stage{position:relative;width:100%;aspect-ratio:4/3;background:#bfe6f9;border-radius:16px;overflow:hidden;box-shadow:0 14px 35px #00174180;isolation:isolate}
 .stage video,.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#video{display:none}#photo{display:none}#result{display:none}#video.mirror{transform:scaleX(-1)}
+#video{display:none}#photo{display:none}#result{display:none}
 #video,#photo{object-fit:contain;background:transparent}
 @media(min-width:900px){main{padding:20px 28px 42px}.controls{grid-template-columns:repeat(3,1fr)}.controls .wide{grid-column:auto}header{padding-bottom:12px}}
 #frame{z-index:5;object-fit:fill;pointer-events:none}#result{z-index:6}
@@ -88,7 +88,8 @@ async function startCamera(){
   const constraints={audio:false,video:{facingMode:{ideal:facing},width:{ideal:1920},height:{ideal:1080}}};
   stream=await navigator.mediaDevices.getUserMedia(constraints);
   video.srcObject=stream;await video.play();applyFit();
-  mirrored=facing==='user';video.classList.toggle('mirror',mirrored);
+  // Pratinjau kamera selalu normal (tanpa efek cermin), termasuk kamera depan.
+   mirrored=false;video.classList.remove('mirror');
   mode='camera';show('camera');controls();setStatus('Kamera aktif. Atur posisi wajah di tengah bingkai lalu klik Ambil Foto.');
  }catch(err){mode='idle';show('idle');controls();setStatus('Kamera belum bisa dibuka ('+(err.name||'Error')+'). Izinkan kamera di pengaturan browser, atau gunakan foto dari galeri.');}
 }
@@ -106,7 +107,7 @@ captureBtn.onclick=()=>{
  try{
   const W=frame.naturalWidth,H=frame.naturalHeight;canvas.width=W;canvas.height=H;
   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,W,H);
-  if(mode==='camera')paintPhoto(ctx,video,W,H,mirrored);else if(mode==='picked')paintPhoto(ctx,photo,W,H,false);else return;
+  if(mode==='camera')paintPhoto(ctx,video,W,H,false);else if(mode==='picked')paintPhoto(ctx,photo,W,H,false);else return;
   ctx.drawImage(frame,0,0,W,H);
   canvas.toBlob(blob=>{if(!blob){setStatus('Gagal membuat PNG. Coba ulang.');return;}clearResult();resultUrl=URL.createObjectURL(blob);result.src=resultUrl;mode='result';stopCamera();show('result');controls();setStatus('Foto berhasil dibuat! Klik Simpan Foto untuk mengunduh PNG.');},'image/png');
  }catch(err){setStatus('Gagal memproses foto: '+err.message);}
