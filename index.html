@@ -8,7 +8,7 @@
 <style>
 :root{--navy:#05275e;--blue:#0674d7;--yellow:#ffcf2d}*{box-sizing:border-box}
 body{margin:0;min-height:100dvh;font-family:Arial,Helvetica,sans-serif;color:white;background:linear-gradient(155deg,#051c4d,#0b63ad 58%,#b1ddf9)}
-main{max-width:1160px;margin:0 auto;padding:18px 14px 44px}header{text-align:center;padding:6px 0 15px}
+main{max-width:1540px;margin:0 auto;padding:18px 14px 44px}header{text-align:center;padding:6px 0 15px}
 header small{font-size:11px;letter-spacing:.14em;font-weight:700;color:#d7f0ff}h1{font-size:clamp(25px,6.8vw,37px);letter-spacing:-.035em;margin:8px 0 3px}h1 span{color:var(--yellow)}header p{font-size:13px;color:#dbefff;margin:7px 0 0}
 .stage{position:relative;width:100%;aspect-ratio:4/3;background:#bfe6f9;border-radius:16px;overflow:hidden;box-shadow:0 14px 35px #00174180;isolation:isolate}
 .stage video,.stage img,.stage canvas{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
@@ -20,29 +20,63 @@ header small{font-size:11px;letter-spacing:.14em;font-weight:700;color:#d7f0ff}h
 #loader{position:absolute;z-index:7;bottom:10px;left:10px;right:10px;text-align:center;padding:10px;border-radius:8px;font-size:12px;background:#082a6de8}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:14px}button,.file-label{min-height:49px;border:0;border-radius:11px;padding:12px;font:800 14px Arial;display:flex;align-items:center;justify-content:center;text-align:center;cursor:pointer}.wide{grid-column:1/-1}.light{background:#fff;color:#06356e}.blue{background:#095ba8;color:#fff;border:1px solid #97d5ff}.gold{background:var(--yellow);color:#092b62}button:disabled{opacity:.46;cursor:not-allowed}
 .fit-row{display:flex;align-items:center;gap:12px;margin:14px 0 0;flex-wrap:wrap;font-size:14px;color:#eaf5ff}.fit-row select{background:#fff;color:#083369;border:1px solid #9fd7ff;padding:10px 12px;border-radius:9px;font-size:14px;font-weight:bold}.hint{font-size:12px;color:#daecff;margin-top:7px;line-height:1.5}input[type=file]{display:none}#status{margin-top:12px;background:#04285cbf;border-radius:10px;padding:12px;font-size:13px;line-height:1.5;min-height:42px}footer{text-align:center;color:#d0e9ff;font-size:11px;line-height:1.6;margin-top:13px}
+/* Tata letak: kontrol kiri, kamera tengah, aksi kanan. */
+.workspace{display:grid;grid-template-columns:220px minmax(0,1fr) 220px;gap:18px;align-items:start;margin-top:10px}
+.workspace .stage{min-width:0}
+.side-panel{background:linear-gradient(165deg,#06418c,#06295f);border:1px solid #64baf2;border-radius:14px;padding:14px;box-shadow:0 12px 28px #00174160}
+.panel-title{font-size:13px;font-weight:900;letter-spacing:.035em;color:#ffe064;border-bottom:1px solid #7bbfec66;padding:0 0 12px;margin-bottom:12px;text-align:center}
+.side-buttons{display:grid;grid-template-columns:1fr;gap:10px;margin-top:16px}
+.side-buttons button,.side-buttons .file-label{width:100%;min-width:0;min-height:52px}
+.side-panel .fit-row{margin:0;display:grid;gap:7px}
+.side-panel .fit-row select{width:100%;font-size:12px;min-width:0;white-space:normal}
+.side-panel .hint{font-size:12px;margin-top:10px}
+.panel-note{font-size:12px;line-height:1.6;color:#e2f2ff;margin:16px 0 0}
+@media(max-width:900px){
+ main{max-width:760px}
+ .workspace{grid-template-columns:1fr;gap:12px}
+ .workspace .stage{grid-row:1}
+ .side-panel{padding:12px}
+ .side-left{grid-row:2}
+ .side-right{grid-row:3}
+ .side-buttons{grid-template-columns:repeat(2,minmax(0,1fr));margin-top:12px}
+ .side-buttons>*:last-child:nth-child(odd){grid-column:1/-1}
+ .panel-title{margin-bottom:8px}
+}
+@media(max-width:420px){.side-buttons button,.side-buttons .file-label{font-size:12px;padding:9px}}
 </style>
 </head>
 <body>
 <main>
  <header><small>NASMOCO LEARNING CENTER</small><h1>TOYOTA <span>HYBRID EXPO</span></h1><p>Foto langsung dengan frame Hybrid Expo</p></header>
- <div class="stage" id="stage" aria-label="Pratinjau kamera dengan frame Hybrid Expo">
-  <div id="placeholder">Buka kamera atau pilih foto dari galeri</div>
-  <video id="video" autoplay playsinline muted></video>
-  <img id="photo" alt="Foto dipilih">
-  <img id="frame" src="frame.png" alt="Frame Toyota Hybrid Expo">
-  <img id="result" alt="Hasil foto Hybrid Expo">
-  <div id="loader">Memuat frame...</div>
- </div>
- <div class="fit-row"><label for="fitMode"><strong>Komposisi foto:</strong></label><select id="fitMode"><option value="contain">Muat Semua (untuk 6 orang)</option><option value="cover">Penuhi Frame (potong tepi)</option></select></div>
- <div class="hint">Untuk foto berkelompok, putar HP mendatar (landscape), gunakan kamera belakang, dan pilih Muat Semua agar seluruh peserta terlihat.</div>
- <div class="controls">
-  <button class="light" id="cameraBtn">Buka Kamera</button>
-  <button class="light" id="flipBtn" disabled>Ganti Kamera</button>
-  <label class="file-label blue wide" for="upload">Pilih Foto dari Galeri</label>
-  <input id="upload" type="file" accept="image/*">
-  <button class="gold wide" id="captureBtn" disabled>Ambil Foto</button>
-  <button class="blue" id="retryBtn" disabled>Ulangi</button>
-  <button class="gold" id="saveBtn" disabled>Simpan Foto</button>
+ <div class="workspace">
+  <section class="side-panel side-left" aria-label="Pengaturan kamera">
+   <div class="panel-title">PENGATURAN KAMERA</div>
+   <div class="fit-row"><label for="fitMode"><strong>Komposisi foto:</strong></label><select id="fitMode"><option value="contain">Muat Semua (untuk 6 orang)</option><option value="cover">Penuhi Frame (potong tepi)</option></select></div>
+   <div class="hint">Untuk foto berkelompok, putar HP mendatar (landscape), gunakan kamera belakang, dan pilih Muat Semua agar seluruh peserta terlihat.</div>
+   <div class="side-buttons">
+    <button class="light" id="cameraBtn">Buka Kamera</button>
+    <button class="light" id="flipBtn" disabled>Ganti Kamera</button>
+    <label class="file-label blue" for="upload">Pilih Foto dari Galeri</label>
+    <input id="upload" type="file" accept="image/*">
+   </div>
+  </section>
+  <div class="stage" id="stage" aria-label="Pratinjau kamera dengan frame Hybrid Expo">
+   <div id="placeholder">Buka kamera atau pilih foto dari galeri</div>
+   <video id="video" autoplay playsinline muted></video>
+   <img id="photo" alt="Foto dipilih">
+   <img id="frame" src="frame.png" alt="Frame Toyota Hybrid Expo">
+   <img id="result" alt="Hasil foto Hybrid Expo">
+   <div id="loader">Memuat frame...</div>
+  </div>
+  <section class="side-panel side-right" aria-label="Ambil dan simpan foto">
+   <div class="panel-title">HASIL FOTO</div>
+   <div class="side-buttons">
+    <button class="gold" id="captureBtn" disabled>Ambil Foto</button>
+    <button class="blue" id="retryBtn" disabled>Ulangi</button>
+    <button class="gold" id="saveBtn" disabled>Simpan Foto</button>
+   </div>
+   <p class="panel-note">Setelah mengambil foto, klik <strong>Simpan Foto</strong> untuk mengunduh dan mengirim salinan ke Google Drive panitia.</p>
+  </section>
  </div>
  <div id="status" role="status">Menunggu frame siap...</div>
  <footer>Dengan menekan <strong>Simpan Foto</strong>, Anda menyetujui pengiriman salinan foto ke Google Drive panitia Toyota Hybrid Expo untuk dokumentasi internal. Foto juga diunduh ke perangkat Anda. Mohon hanya memotret orang yang telah menyetujui dokumentasi.</footer>
